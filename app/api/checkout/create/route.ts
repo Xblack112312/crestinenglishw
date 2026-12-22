@@ -53,6 +53,23 @@ function getUrl(value: string, name: string, requireHttps: boolean): string {
   return url.toString().replace(/\/+$/, "");
 }
 
+const PRODUCTION_APP_URL = "https://crestinenglishlearning.vercel.app";
+
+function getCheckoutAppUrl(): string {
+  const configuredUrl = process.env.APP_URL?.trim();
+
+  // Paymob must never send customers to a developer's localhost from Vercel.
+  if (process.env.VERCEL === "1") {
+    return getUrl(PRODUCTION_APP_URL, "APP_URL", true);
+  }
+
+  return getUrl(
+    configuredUrl || getRequiredEnv("APP_URL"),
+    "APP_URL",
+    false,
+  );
+}
+
 function normalizeEgyptianPhone(value: string): string | null {
   const phone = value.replace(/[\s()-]/g, "");
 
@@ -486,7 +503,7 @@ export async function POST(request: Request) {
           : "PAYMOB_WALLET_INTEGRATION_ID",
       );
 
-      appUrl = getUrl(getRequiredEnv("APP_URL"), "APP_URL", false);
+      appUrl = getCheckoutAppUrl();
       transactionNotificationUrl = getUrl(
         getRequiredEnv("PAYMOB_NOTIFICATION_URL"),
         "PAYMOB_NOTIFICATION_URL",
