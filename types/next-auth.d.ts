@@ -37,6 +37,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     sub?: string;
     sessionVersion?: number;
+    sessionEpoch?: number;
     avatar?: Avatar;
   }
 }

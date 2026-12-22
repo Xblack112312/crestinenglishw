@@ -16,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { signOut } from "next-auth/react";
-import { requireAdmin } from "@/lib/server";
 import { hasPermission } from "@/lib/authorization";
 
 interface NavbarProps {
@@ -136,12 +135,35 @@ export default function Navbar({ session, status }: NavbarProps) {
               <DropdownMenuSeparator />
 
               <DropdownMenuGroup>
-                <DropdownMenuItem>Account</DropdownMenuItem>
-                <DropdownMenuItem>Enrolls</DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer!"
+                  onClick={() => router.replace("/")}
+                >
+                  Home
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer!"
+                  onClick={() => router.replace("/account")}
+                >
+                  Account
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer!"
+                  onClick={() => router.replace("/my-courses")}
+                >
+                  Courses
+                </DropdownMenuItem>
               </DropdownMenuGroup>
 
               {isAdmin && <DropdownMenuSeparator />}
-              {isAdmin && <DropdownMenuItem className="cursor-pointer!" onClick={() => router.replace('/dashboard')}>Admin</DropdownMenuItem>}
+              {isAdmin && (
+                <DropdownMenuItem
+                  className="cursor-pointer!"
+                  onClick={() => router.replace("/dashboard")}
+                >
+                  Admin
+                </DropdownMenuItem>
+              )}
 
               <DropdownMenuSeparator />
 

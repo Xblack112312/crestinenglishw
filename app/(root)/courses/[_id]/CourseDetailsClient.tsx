@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
@@ -451,9 +452,12 @@ function CourseHero({
               aria-label={`View full image for ${course.title}`}
               className="group relative block aspect-video w-full overflow-hidden border border-neutral-200 bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
             >
-              <img
+              <Image
                 src={course.thumbnail}
                 alt={course.title}
+                fill
+                sizes="(max-width: 768px) 100vw, 50vw"
+                unoptimized
                 className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.025]"
                 loading="eager"
                 decoding="async"
@@ -729,7 +733,7 @@ const CourseDetailsClient = () => {
         const contentType = response.headers.get("content-type");
 
         if (!contentType?.includes("application/json")) {
-          const responseText = await response.text();
+          await response.text();
 
           throw new Error(
             `The API returned an unexpected response (${response.status}). Check your API route configuration.`,

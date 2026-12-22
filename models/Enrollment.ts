@@ -55,6 +55,7 @@ export interface IEnrollment extends Document {
   cancelledAt: Date | null;
 
   accessRevokedAt: Date | null;
+  savedPaymentMethodId: Types.ObjectId | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -120,6 +121,7 @@ const EnrollmentSchema = new Schema<IEnrollment>(
       type: Number,
       default: 30,
       min: 1,
+      validate: Number.isSafeInteger,
       required: true,
     },
 
@@ -142,6 +144,7 @@ const EnrollmentSchema = new Schema<IEnrollment>(
     // Used to invalidate old Inngest workflows.
     periodVersion: {
       type: Number,
+      validate: Number.isSafeInteger,
       default: 0,
       min: 0,
     },
@@ -149,6 +152,7 @@ const EnrollmentSchema = new Schema<IEnrollment>(
     // Prevent sending duplicate reminders for the same period.
     reminderSentForPeriodVersion: {
       type: Number,
+      validate: Number.isSafeInteger,
       default: 0,
       min: 0,
     },
@@ -203,6 +207,7 @@ const EnrollmentSchema = new Schema<IEnrollment>(
       type: Date,
       default: null,
     },
+    savedPaymentMethodId: { type: Schema.Types.ObjectId, ref: "SavedPaymentMethod", default: null },
   },
   {
     timestamps: true,

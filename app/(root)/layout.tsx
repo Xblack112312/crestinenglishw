@@ -1,5 +1,6 @@
 "use client";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { useSession } from "next-auth/react";
 import React from "react";
 
@@ -11,9 +12,10 @@ const HomeLayout = ({ children }: HomeLayout) => {
   const { data: session, status } = useSession();
 
   return (
-    <div className="px-12">
+    <div className="flex min-h-screen flex-col px-4 sm:px-8 lg:px-12">
       <Navbar session={session} status={status} />
-      <main>{children}</main>
+      <main className="flex-1">{children}</main>
+      <Footer />
     </div>
   );
 };

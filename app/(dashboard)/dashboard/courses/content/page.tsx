@@ -1,5 +1,8 @@
 "use client";
 
+import Image from "next/image";
+import { startTransition } from "react";
+
 /**
  * Course Content Studio — CrestInEnglish
  * ═══════════════════════════════════════════════════════════════════════════
@@ -600,14 +603,6 @@ function useMediaQuery(query: string) {
  *   - Errors are JSON `{ error: string }`; the UI shows that text to the admin.
  */
 
-type ApiOperation =
-  | "read"
-  | "create"
-  | "update"
-  | "delete"
-  | "order"
-  | "upload";
-
 async function uploadVideoOnce(
   courseId: string,
   moduleId: string,
@@ -1045,7 +1040,9 @@ function Studio({
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadContent(controller.signal);
+    startTransition(() => {
+      void loadContent(controller.signal);
+    });
     return () => controller.abort();
   }, [loadContent]);
 
@@ -2140,7 +2137,7 @@ function Header({
         setIsPublishing(false);
         toast.error(result?.message);
       }
-    } catch (error) {
+    } catch {
       toast.error("Something Went Wrong", {
         description:
           "Something Whent Wrong While Publishing the Course, Please try again later.",
@@ -3080,16 +3077,16 @@ function VideoEditor({
       disposed = true;
       if (timer) clearTimeout(timer);
     };
-  }, [courseId, lessonId, serverVideo?.status, content.transcriptStatus]);
+  }, [courseId, lessonId, serverVideo, content.transcriptStatus]);
 
   useEffect(() => {
     if (
       content.video &&
       (!serverVideo || content.video.status !== serverVideo.status)
     ) {
-      setServerVideo(content.video);
+      startTransition(() => setServerVideo(content.video));
     }
-  }, [content.video?.status, content.video?.fileName]);
+  }, [content.video, serverVideo]);
 
   const pickFile = () => fileInput.current?.click();
 
@@ -3107,7 +3104,7 @@ function VideoEditor({
     onUploadActivity?.(true);
 
     try {
-      const { video, lessonUpdatedAt } = await api.uploadVideo(
+      const { video } = await api.uploadVideo(
         courseId,
         moduleId,
         lessonId,
@@ -3927,11 +3924,14 @@ function CanvasSkeleton() {
 /** The course's thumbnail, or a book icon when it has none. */
 function CourseThumb({ src, className }: { src?: string; className?: string }) {
   if (src) {
-    // eslint-disable-next-line @next/next/no-img-element
+
     return (
-      <img
+      <Image
         src={src}
         alt=""
+        width={40}
+        height={40}
+        unoptimized
         className={cn(
           "size-10 shrink-0 rounded-md bg-muted object-cover",
           className,

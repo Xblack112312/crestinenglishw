@@ -10,7 +10,7 @@ export default async function CompleteProfilePage() {
   if (!user) redirect("/sign-in");
 
   if (user.onboardingComplete) {
-    redirect(user.role === "admin" ? "/admin/dashboard" : "/dashboard");
+    redirect(user.role === "admin" ? "/dashboard" : "/");
   };
   
   return <CompleteProfileForm />;

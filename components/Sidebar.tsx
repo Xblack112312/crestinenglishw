@@ -1,20 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Book,
   BookPlus,
   Box,
   ChevronDown,
   CirclePlus,
-  Copy,
-  Ellipsis,
   Hash,
   Inbox,
-  Layers,
   LayoutDashboard,
   type LucideIcon,
   NotebookPen,
@@ -23,9 +20,36 @@ import {
   UsersRound,
   SquareLibrary,
   Loader2,
+  GraduationCap,
+  HandCoins,
+  ChevronUp,
+  User,
+  LogOut,
+  ArrowLeft,
 } from "lucide-react";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
+import { getEnrollments } from "@/lib/enrollments/client";
+import { signOut } from "next-auth/react";
 
 /* ---------- Reference measurements (screenshot px, 1:1) ---------- */
 const SIDEBAR_WIDTH = 288; // measured from the reference; change only here
@@ -34,24 +58,12 @@ type Item = { label: string; href: string; icon: LucideIcon };
 
 const TOP: Item[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Inbox", href: "/my-inbox", icon: Inbox },
-];
-
-const WORKSPACE: Item[] = [
-  { label: "Projects", href: "/projects", icon: Box },
-  { label: "Views", href: "/views", icon: Layers },
-  { label: "More", href: "/more", icon: Ellipsis },
-];
-
-const TEAM: Item[] = [
-  { label: "Issues", href: "/issues", icon: Copy },
-  { label: "Projects", href: "/team/projects", icon: Box },
-  { label: "Views", href: "/team/views", icon: Layers },
+  { label: "Inbox", href: "/dashboard/my-inbox", icon: Inbox },
 ];
 
 const TRY: Item[] = [
-  { label: "Students", href: "/students", icon: UsersRound },
-  { label: "Grades", href: "/students-grades", icon: NotebookPen },
+  { label: "Students", href: "/dashboard/students", icon: UsersRound },
+  { label: "Grades", href: "/dashboard/students-grades", icon: NotebookPen },
 ];
 
 /* ---------- Pieces ---------- */
@@ -252,16 +264,26 @@ export type SidebarUser = {
   avatar: string | null;
 };
 
+interface EnrollmentProps {
+  id: string;
+}
+
 const Sidebar = ({ user }: { user: SidebarUser }) => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   const selectedCourseId = searchParams.get("course");
+  const selectedEnrollmentId = searchParams.get("enrollment");
+  const [AvatarExpand, setAvatarExpand] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  const { name, email, avatar } = user;
+  const [enrollments, setEnrollments] = useState<EnrollmentProps[]>([]);
+
+  const { email, avatar, name } = user;
 
   const [open, setOpen] = useState({ workspace: true, teams: true, try: true });
   const toggle = (k: keyof typeof open) =>
@@ -269,7 +291,7 @@ const Sidebar = ({ user }: { user: SidebarUser }) => {
 
   const isActive = (href: string) => pathname === href;
 
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
     try {
       setIsLoading(true);
 
@@ -281,7 +303,7 @@ const Sidebar = ({ user }: { user: SidebarUser }) => {
 
       if (!response.ok) {
         toast.error(
-          result.error || "Something went wrong. Please reload the page.",
+          result.error || "Something went wrong. Please reload the .",
         );
 
         return;
@@ -303,11 +325,44 @@ const Sidebar = ({ user }: { user: SidebarUser }) => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  const FetchEnrollments = useCallback(async () => {
+    try {
+      setIsLoading(true);
+
+      const enrollments = await getEnrollments(
+        new URLSearchParams({ q: "", limit: "25" }),
+      );
+
+      setEnrollments(enrollments.enrollments);
+    } catch (error) {
+      console.error("[Admin Courses] Fetch failed:", error);
+
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void fetchCourses();
-  }, []);
+    startTransition(() => {
+      void FetchEnrollments();
+      void fetchCourses();
+    });
+  }, [FetchEnrollments, fetchCourses]);
+
+  const Signout = async () => {
+    await signOut({
+      redirect: true,
+      callbackUrl: "/",
+    });
+  };
+
+  const navigateToCommand = (href: string) => {
+    setSearchOpen(false);
+    router.push(href);
+  };
 
   return (
     <aside
@@ -316,33 +371,262 @@ const Sidebar = ({ user }: { user: SidebarUser }) => {
     >
       {/* Header */}
       <header className="mb-2.5 mt-2 flex h-10 items-center justify-between">
-        <button
-          type="button"
-          title={email}
-          aria-label={`${name} workspace menu${email ? `, ${email}` : ""}`}
-          className="flex min-w-0 items-center gap-2 rounded-md py-1 pl-[5px] pr-1.5 outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-black/20"
-        >
-          <Avatar src={avatar} name={name} size={23} />
-          <span className="truncate text-[16px] font-semibold leading-none">
-            {name}
-          </span>
-          <ChevronDown
-            size={11}
-            strokeWidth={2.6}
-            className="shrink-0 text-[#80848B]"
-          />
-        </button>
+        <DropdownMenu open={AvatarExpand} onOpenChange={setAvatarExpand}>
+          <DropdownMenuTrigger
+            onClick={() => setAvatarExpand(!AvatarExpand)}
+            asChild
+          >
+            <button
+              type="button"
+              title={email}
+              aria-label={`${name} workspace menu${email ? `, ${email}` : ""}`}
+              className="flex min-w-0 items-center gap-2 rounded-md py-1 pl-[5px] pr-1.5 outline-none transition-colors hover:bg-black/[0.04] focus-visible:ring-2 focus-visible:ring-black/20"
+            >
+              <Avatar src={avatar} name={name} size={23} />
+              <span className="truncate text-[16px] font-semibold leading-none">
+                {name}
+              </span>
+              {!AvatarExpand ? (
+                <ChevronDown
+                  size={11}
+                  strokeWidth={2.6}
+                  className="shrink-0 text-[#80848B]"
+                />
+              ) : (
+                <ChevronUp
+                  size={11}
+                  strokeWidth={2.6}
+                  className="shrink-0 text-[#80848B]"
+                />
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-[200px]">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-zinc-500">
+                My Account
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                onClick={() => router.replace("/")}
+                className="cursor-pointer flex items-center gap-1! text-zinc-800 transition-all ease-in-out duration-100 hover:text-black! flex-row"
+              >
+                <ArrowLeft size={12} /> Back Home
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => router.replace("/account")}
+                className="cursor-pointer flex items-center gap-1! text-zinc-800 transition-all ease-in-out duration-100 hover:text-black! flex-row"
+              >
+                <User size={12} /> Profile
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={Signout}
+              className="cursor-pointer flex items-center gap-1! text-zinc-800 transition-all ease-in-out duration-100 hover:text-black! flex-row"
+            >
+              <LogOut size={12} /> Sign Out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <div className="flex items-center gap-[14px]">
           <button
             type="button"
-            aria-label="Search"
+            aria-label="Search dashboard pages"
+            aria-haspopup="dialog"
+            aria-expanded={searchOpen}
+            title="Search dashboard pages"
+            onClick={() => setSearchOpen(true)}
             className="flex h-8 w-8 items-center justify-center rounded-md text-[#7A7E85] outline-none transition-colors hover:bg-black/[0.04] hover:text-[#3B3D42] focus-visible:ring-2 focus-visible:ring-black/20"
           >
             <Search size={17} strokeWidth={1.7} />
           </button>
         </div>
       </header>
+
+      <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+        <DialogContent className="overflow-hidden p-0 sm:max-w-[560px]">
+          {/* Keep an explicit Command root around every CommandInput/CommandItem.
+              The local CommandDialog wrapper does not provide a reliable cmdk
+              context in this project, which caused Input to call subscribe on
+              an undefined store. */}
+          <Command className="rounded-lg border-0 shadow-none" shouldFilter>
+            <CommandInput placeholder="Search dashboard pages, courses, and enrollments..." />
+            <CommandList className="max-h-[min(70vh,480px)]">
+              <CommandEmpty>No matching dashboard pages found.</CommandEmpty>
+
+              <CommandGroup heading="Main">
+                {TOP.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <CommandItem
+                      key={item.href}
+                      value={`${item.label} ${item.href}`}
+                      onSelect={() => navigateToCommand(item.href)}
+                      className="gap-2.5"
+                    >
+                      <Icon className="h-4 w-4 text-muted-foreground" />
+                      <span>{item.label}</span>
+                      {pathname === item.href && (
+                        <span className="ml-auto text-[11px] text-muted-foreground">
+                          Current page
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+
+              <CommandSeparator />
+
+              <CommandGroup heading="Enrollments">
+                <CommandItem
+                  value="Enrollments /dashboard/enrollments"
+                  onSelect={() => navigateToCommand("/dashboard/enrollments")}
+                  className="gap-2.5"
+                >
+                  <GraduationCap className="h-4 w-4 text-muted-foreground" />
+                  <span>Enrollments</span>
+                  {pathname === "/dashboard/enrollments" &&
+                    !selectedEnrollmentId && (
+                      <span className="ml-auto text-[11px] text-muted-foreground">
+                        Current page
+                      </span>
+                    )}
+                </CommandItem>
+                <CommandItem
+                  value="Payouts /dashboard/enrollments/payouts"
+                  onSelect={() =>
+                    navigateToCommand("/dashboard/enrollments/payouts")
+                  }
+                  className="gap-2.5"
+                >
+                  <HandCoins className="h-4 w-4 text-muted-foreground" />
+                  <span>Payouts</span>
+                  {pathname === "/dashboard/enrollments/payouts" && (
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      Current page
+                    </span>
+                  )}
+                </CommandItem>
+                {enrollments.map((enrollment) => {
+                  const href = `/dashboard/enrollments?enrollment=${encodeURIComponent(enrollment.id)}`;
+                  const label = `E-${enrollment.id.slice(0, 5)}`;
+                  return (
+                    <CommandItem
+                      key={enrollment.id}
+                      value={`${label} enrollment ${enrollment.id}`}
+                      onSelect={() => navigateToCommand(href)}
+                      className="gap-2.5"
+                    >
+                      <ReceiptText className="h-4 w-4 text-muted-foreground" />
+                      <span>{label}</span>
+                      {selectedEnrollmentId === enrollment.id && (
+                        <span className="ml-auto text-[11px] text-muted-foreground">
+                          Current page
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+
+              <CommandSeparator />
+
+              <CommandGroup heading="Courses">
+                <CommandItem
+                  value="Courses /dashboard/courses"
+                  onSelect={() => navigateToCommand("/dashboard/courses")}
+                  className="gap-2.5"
+                >
+                  <SquareLibrary className="h-4 w-4 text-muted-foreground" />
+                  <span>Courses</span>
+                  {pathname === "/dashboard/courses" && !selectedCourseId && (
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      Current page
+                    </span>
+                  )}
+                </CommandItem>
+                <CommandItem
+                  value="Add Course /dashboard/courses/add-course"
+                  onSelect={() =>
+                    navigateToCommand("/dashboard/courses/add-course")
+                  }
+                  className="gap-2.5"
+                >
+                  <CirclePlus className="h-4 w-4 text-muted-foreground" />
+                  <span>Add Course</span>
+                  {pathname === "/dashboard/courses/add-course" && (
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      Current page
+                    </span>
+                  )}
+                </CommandItem>
+                <CommandItem
+                  value="Content /dashboard/courses/content"
+                  onSelect={() =>
+                    navigateToCommand("/dashboard/courses/content")
+                  }
+                  className="gap-2.5"
+                >
+                  <BookPlus className="h-4 w-4 text-muted-foreground" />
+                  <span>Content</span>
+                  {pathname === "/dashboard/courses/content" && (
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      Current page
+                    </span>
+                  )}
+                </CommandItem>
+                {courses.map((course) => {
+                  const href = `/dashboard/courses?course=${encodeURIComponent(course.id)}`;
+                  return (
+                    <CommandItem
+                      key={course.id}
+                      value={`${course.title} course ${course.slug} ${course.id}`}
+                      onSelect={() => navigateToCommand(href)}
+                      className="gap-2.5"
+                    >
+                      <Book className="h-4 w-4 text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {course.title}
+                      </span>
+                      {selectedCourseId === course.id && (
+                        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                          Current page
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+
+              <CommandSeparator />
+
+              <CommandGroup heading="Students">
+                {TRY.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <CommandItem
+                      key={item.href}
+                      value={`${item.label} ${item.href}`}
+                      onSelect={() => navigateToCommand(item.href)}
+                      className="gap-2.5"
+                    >
+                      <Icon className="h-4 w-4 text-muted-foreground" />
+                      <span>{item.label}</span>
+                      {pathname === item.href && (
+                        <span className="ml-auto text-[11px] text-muted-foreground">
+                          Current page
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </DialogContent>
+      </Dialog>
 
       <nav
         aria-label="Primary"
@@ -365,11 +649,42 @@ const Sidebar = ({ user }: { user: SidebarUser }) => {
           </SectionLabel>
           {open.workspace && (
             <div className="flex flex-col gap-[1.5px]">
-              {WORKSPACE.map((i) => (
+              <NavRow
+                item={{
+                  label: "Enrollments",
+                  href: "/dashboard/enrollments",
+                  icon: GraduationCap,
+                }}
+                active={isActive("/dashboard/enrollments")}
+              />
+              <NavRow
+                item={{
+                  label: "Payouts",
+                  href: "/dashboard/enrollments/payouts",
+                  icon: HandCoins,
+                }}
+                active={isActive("/dashboard/enrollments/payouts")}
+              />
+
+              {isLoading && (
+                <div className="flex items-center flex-row gap-2">
+                  <Loader2 size={16} className="animate-spin text-black/70" />
+                  <p className="text-sm text-black/70">Loading ...</p>
+                </div>
+              )}
+
+              {enrollments.map((enrollment) => (
                 <NavRow
-                  key={i.href}
-                  item={i}
-                  active={isActive(i.href)}
+                  key={enrollment.id}
+                  item={{
+                    label: `E-${enrollment.id.slice(0, 5)}`,
+                    href: `/dashboard/enrollments?enrollment=${encodeURIComponent(enrollment.id)}`,
+                    icon: Box,
+                  }}
+                  active={
+                    pathname === "/dashboard/enrollments" &&
+                    selectedEnrollmentId === enrollment.id
+                  }
                   iconVariant="workspace"
                 />
               ))}

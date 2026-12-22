@@ -111,7 +111,7 @@ const Hero = () => {
           </p>
 
           <Link
-            href="/courses"
+            href="/#courses"
             className="mt-8 inline-flex items-center gap-2 rounded-sm bg-zinc-900 px-6 py-4 text-sm font-semibold text-white transition-colors hover:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           >
             <CornerDownRight aria-hidden className="h-4 w-4" />

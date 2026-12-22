@@ -1,31 +1,12 @@
-import { authOptions } from "@/lib/auth";
 import { cloudinary } from "@/lib/cloudinary";
-import { connectToDatabase } from "@/lib/database";
-import User from "@/models/User";
+import { AuthorizationError, requireAdmin } from "@/lib/server";
 import { randomUUID } from "crypto";
-import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 
-export async function POST(request: Request) {
+export async function POST() {
   try {
-    // Authenticate the request.
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-    }
-
-    await connectToDatabase();
-
-    const user = await User.findOne({
-      email: session.user.email,
-    })
-      .select("role")
-      .lean();
-
-    if (!user || user.role !== "admin") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    }
+    // Authorize from the database user resolved by the signed session subject.
+    await requireAdmin();
 
     // 3. Read Cloudinary credentials.
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
@@ -66,6 +47,13 @@ export async function POST(request: Request) {
       ...paramsToSign,
     });
   } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status },
+      );
+    }
+
     console.error("Cloudinary signature error:", error);
 
     return NextResponse.json(

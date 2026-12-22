@@ -35,6 +35,18 @@ const quizAttemptSchema = new Schema(
       required: true,
     },
 
+    quizSessionId: {
+      type: Schema.Types.ObjectId,
+      ref: "QuizSession",
+      required: true,
+    },
+
+    timedOut: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
+
     courseReleaseId: {
       type: Schema.Types.ObjectId,
       ref: "CourseRelease",
@@ -105,6 +117,17 @@ const quizAttemptSchema = new Schema(
   },
 );
 
+quizAttemptSchema.index(
+  { quizSessionId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      quizSessionId: { $exists: true },
+    },
+    name: "one_attempt_per_quiz_session",
+  },
+);
+
 // Retrieve the latest attempts for a particular student and lesson.
 quizAttemptSchema.index({
   userId: 1,
@@ -119,8 +142,13 @@ quizAttemptSchema.index({
   submittedAt: -1,
 });
 
+// Admin gradebook filtering commonly scopes attempts by course and date.
+quizAttemptSchema.index({
+  courseId: 1,
+  submittedAt: -1,
+});
+
 const QuizAttempt =
-  models.QuizAttempt ||
-  model("QuizAttempt", quizAttemptSchema);
+  models.QuizAttempt || model("QuizAttempt", quizAttemptSchema);
 
 export default QuizAttempt;

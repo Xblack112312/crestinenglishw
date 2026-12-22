@@ -59,7 +59,7 @@ export async function GET(_request: Request, context: Context) {
     if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
     const content = await ensureContent(courseId, user._id);
     const serialized = serializeContent(content, true, true);
-    return NextResponse.json({ course: courseSummary(course), modules: serialized.modules.map(({ lessons: _lessons, ...courseModule }) => ({ ...courseModule, courseId })), lessons: serialized.modules.flatMap((courseModule) => courseModule.lessons.map((lesson) => ({ ...lesson, courseId, moduleId: courseModule._id }))) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ course: courseSummary(course), modules: serialized.modules.map((courseModule) => ({ ...courseModule, lessons: undefined, courseId })), lessons: serialized.modules.flatMap((courseModule) => courseModule.lessons.map((lesson) => ({ ...lesson, courseId, moduleId: courseModule._id }))) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return failure(error);
   }

@@ -5,11 +5,33 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 
 import { getAvatarForUserId, isAvatar, type Avatar } from "@/lib/avatar";
+import {
+  getSessionCookieName,
+  isSessionEpoch,
+  isValidSessionSubject,
+  parseSessionEpoch,
+  SESSION_MAX_AGE_SECONDS,
+} from "@/lib/auth-security";
 import { connectToDatabase } from "@/lib/database";
 import { signInSchema } from "@/lib/validation/auth";
 import User from "@/models/User";
 
 const INITIAL_SESSION_VERSION = 0;
+
+const SESSION_EPOCH = parseSessionEpoch(process.env.AUTH_SESSION_EPOCH);
+const secureCookies =
+  process.env.NODE_ENV === "production" ||
+  process.env.NEXTAUTH_URL?.startsWith("https://") === true;
+const sessionCookieName = getSessionCookieName(secureCookies);
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+
+if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+  throw new Error(
+    "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be configured.",
+  );
+}
 
 class SessionRevokedError extends Error {
   constructor() {
@@ -18,36 +40,17 @@ class SessionRevokedError extends Error {
   }
 }
 
-function isSessionRevokedError(metadata: unknown): boolean {
+export function isSessionRevokedError(metadata: unknown): boolean {
   const error =
     metadata instanceof Error
       ? metadata
-      : typeof metadata === "object" && metadata !== null && "error" in metadata
+      : typeof metadata === "object" &&
+          metadata !== null &&
+          "error" in metadata
         ? metadata.error
         : undefined;
 
   return error instanceof SessionRevokedError;
-}
-
-/**
- * Backfill only legacy accounts whose avatar is absent. Existing assignments,
- * including legacy invalid values, are intentionally not overwritten.
- */
-async function getOrAssignAvatar(userId: string): Promise<Avatar | undefined> {
-  await User.updateOne(
-    {
-      _id: userId,
-      $or: [
-        { avatar: { $exists: false } },
-        { avatar: { $in: [null, "" as Avatar] } },
-      ],
-    },
-    { $set: { avatar: getAvatarForUserId(userId) } },
-  );
-
-  const user = await User.findById(userId).select("avatar").lean();
-
-  return isAvatar(user?.avatar) ? user.avatar : undefined;
 }
 
 function isSessionVersion(value: unknown): value is number {
@@ -61,7 +64,11 @@ function isSessionVersion(value: unknown): value is number {
 function isVerifiedGoogleProfile(
   profile: Profile | undefined,
 ): profile is Profile & { email: string; email_verified: true } {
-  if (!profile || typeof profile.email !== "string") {
+  if (
+    !profile ||
+    typeof profile.email !== "string" ||
+    !profile.email.trim()
+  ) {
     return false;
   }
 
@@ -78,16 +85,58 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 /**
- * Legacy user documents may predate sessionVersion. Backfill only the document
- * being authenticated; sessions without a numeric JWT claim remain invalid.
+ * Assigns a deterministic avatar only when the user's avatar is missing.
+ *
+ * Existing assignments, including legacy invalid values, are intentionally
+ * preserved rather than overwritten.
+ */
+async function ensureAvatarAssigned(userId: string): Promise<void> {
+  await User.updateOne(
+    {
+      _id: userId,
+      $or: [
+        { avatar: { $exists: false } },
+        { avatar: { $in: [null, "" as Avatar] } },
+      ],
+    },
+    {
+      $set: {
+        avatar: getAvatarForUserId(userId),
+      },
+    },
+  );
+}
+
+async function getOrAssignAvatar(userId: string): Promise<Avatar | undefined> {
+  await ensureAvatarAssigned(userId);
+
+  const user = await User.findById(userId).select("avatar").lean();
+
+  return isAvatar(user?.avatar) ? user.avatar : undefined;
+}
+
+/**
+ * Legacy user documents may predate sessionVersion.
+ *
+ * Backfills only the authenticated user's missing value. Existing JWTs
+ * without a valid numeric sessionVersion remain invalid.
  */
 async function getSessionVersion(userId: string): Promise<number | null> {
   await User.updateOne(
-    { _id: userId, sessionVersion: { $exists: false } },
-    { $set: { sessionVersion: INITIAL_SESSION_VERSION } },
+    {
+      _id: userId,
+      sessionVersion: { $exists: false },
+    },
+    {
+      $set: {
+        sessionVersion: INITIAL_SESSION_VERSION,
+      },
+    },
   );
 
-  const user = await User.findById(userId).select("+sessionVersion").lean();
+  const user = await User.findById(userId)
+    .select("+sessionVersion")
+    .lean();
 
   return user && isSessionVersion(user.sessionVersion)
     ? user.sessionVersion
@@ -99,7 +148,10 @@ async function findOrCreateGoogleUser(email: string, name: string) {
 
   try {
     return await User.findOneAndUpdate(
-      { email, provider: "google" },
+      {
+        email,
+        provider: "google",
+      },
       {
         $setOnInsert: {
           _id: userId,
@@ -122,28 +174,62 @@ async function findOrCreateGoogleUser(email: string, name: string) {
       throw error;
     }
 
-    // Another request created the account after the account-linking check.
-    return User.findOne({ email, provider: "google" }).lean();
+    // Another request may have created the account after the initial check.
+    return User.findOne({
+      email,
+      provider: "google",
+    }).lean();
   }
 }
 
 export const authOptions: AuthOptions = {
-  session: { strategy: "jwt" },
+  session: {
+    strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+    updateAge: 15 * 60,
+  },
+
+  jwt: {
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  },
+
   secret: process.env.NEXTAUTH_SECRET!,
+
+  cookies: {
+    sessionToken: {
+      name: sessionCookieName,
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: secureCookies,
+      },
+    },
+  },
+
   pages: {
     signIn: "/sign-in",
     error: "/sign-in",
   },
+
   providers: [
     CredentialsProvider({
       name: "Email and password",
+
       credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
+        email: {
+          label: "Email",
+          type: "email",
+        },
+        password: {
+          label: "Password",
+          type: "password",
+        },
       },
+
       async authorize(credentials) {
         // NextAuth includes csrfToken, callbackUrl, and redirect in this body.
-        // Validate only the provider's credential fields with the strict schema.
+        // Validate only the actual credential fields.
         const parsed = signInSchema.safeParse({
           email: credentials?.email,
           password: credentials?.password,
@@ -165,15 +251,21 @@ export const authOptions: AuthOptions = {
         }
 
         try {
-          if (!(await argon2.verify(user.password, parsed.data.password))) {
+          const passwordMatches = await argon2.verify(
+            user.password,
+            parsed.data.password,
+          );
+
+          if (!passwordMatches) {
             return null;
           }
         } catch {
-          // Treat a malformed legacy password hash as an invalid credential.
+          // Treat malformed legacy password hashes as invalid credentials.
           return null;
         }
 
         const sessionVersion = await getSessionVersion(user.id);
+
         if (sessionVersion === null) {
           return null;
         }
@@ -194,19 +286,25 @@ export const authOptions: AuthOptions = {
         };
       },
     }),
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID ?? "",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-      allowDangerousEmailAccountLinking: false,
-    }),
+
+    ...(googleClientId && googleClientSecret
+      ? [
+          GoogleProvider({
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
+            allowDangerousEmailAccountLinking: false,
+          }),
+        ]
+      : []),
   ],
+
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.provider !== "google") {
         return true;
       }
 
-      // Only accept email addresses explicitly verified by Google.
+      // Only accept Google profiles with explicitly verified email addresses.
       if (!isVerifiedGoogleProfile(profile)) {
         return false;
       }
@@ -214,6 +312,7 @@ export const authOptions: AuthOptions = {
       await connectToDatabase();
 
       const email = profile.email.trim().toLowerCase();
+
       const existingUser = await User.findOne({ email })
         .select("provider")
         .lean();
@@ -223,23 +322,32 @@ export const authOptions: AuthOptions = {
         return false;
       }
 
+      const normalizedName =
+        (user.name ?? "").trim().slice(0, 32) || "Student";
+
       const databaseUser = await findOrCreateGoogleUser(
         email,
-        (user.name || "Student").trim().slice(0, 32),
+        normalizedName,
       );
 
       if (!databaseUser || databaseUser.provider !== "google") {
         return false;
       }
 
-      const sessionVersion = await getSessionVersion(databaseUser._id.toString());
+      const userId = databaseUser._id.toString();
+
+      const sessionVersion = await getSessionVersion(userId);
+
       if (sessionVersion === null) {
         return false;
       }
 
-      const avatar = await getOrAssignAvatar(databaseUser._id.toString());
+      const avatar = await getOrAssignAvatar(userId);
 
-      user.id = databaseUser._id.toString();
+      // Replace OAuth profile data with the authoritative database data.
+      user.id = userId;
+      user.name = databaseUser.name;
+      user.email = databaseUser.email;
       user.role = databaseUser.role;
       user.grade = databaseUser.grade;
       user.educationSystem = databaseUser.educationSystem;
@@ -247,30 +355,68 @@ export const authOptions: AuthOptions = {
       user.onboardingComplete = databaseUser.onboardingComplete;
       user.sessionVersion = sessionVersion;
       user.avatar = avatar;
+
       return true;
     },
-    async jwt({ token, user }) {
+
+    async jwt({ token, user, trigger }) {
+      // Refresh JWT profile fields from MongoDB when updateSession() is called.
+      if (trigger === "update" && token.sub) {
+        await connectToDatabase();
+
+        const latestUser = await User.findById(token.sub)
+          .select("name email avatar")
+          .lean();
+
+        if (latestUser) {
+          token.name = latestUser.name;
+          token.email = latestUser.email;
+          token.avatar = isAvatar(latestUser.avatar)
+            ? latestUser.avatar
+            : undefined;
+        }
+      }
+
       if (user) {
         token.sub = user.id;
         token.sessionVersion = user.sessionVersion;
+        token.sessionEpoch = SESSION_EPOCH;
         token.avatar = user.avatar;
       }
 
       return token;
     },
+
     async session({ session, token }) {
-      if (!token.sub || !isSessionVersion(token.sessionVersion)) {
+      // Reject malformed, missing, or invalidated JWT sessions.
+      if (
+        !token.sub ||
+        !isValidSessionSubject(token.sub) ||
+        !isSessionVersion(token.sessionVersion) ||
+        !isSessionEpoch(token.sessionEpoch) ||
+        token.sessionEpoch !== SESSION_EPOCH
+      ) {
         throw new SessionRevokedError();
       }
 
       await connectToDatabase();
 
-      // Also covers legacy users with an already-issued JWT session.
-      await getOrAssignAvatar(token.sub);
+      // Backfill missing legacy avatars without doing an unnecessary extra read.
+      await ensureAvatarAssigned(token.sub);
 
       const user = await User.findById(token.sub)
         .select(
-          "name email role grade educationSystem provider onboardingComplete avatar +sessionVersion",
+          [
+            "name",
+            "email",
+            "role",
+            "grade",
+            "educationSystem",
+            "provider",
+            "onboardingComplete",
+            "avatar",
+            "+sessionVersion",
+          ].join(" "),
         )
         .lean();
 
@@ -278,10 +424,13 @@ export const authOptions: AuthOptions = {
         throw new SessionRevokedError();
       }
 
+      // Compare the JWT version with the current database version.
+      // Incrementing the database version invalidates existing sessions.
       if (user.sessionVersion !== token.sessionVersion) {
         throw new SessionRevokedError();
       }
 
+      // Always expose current database data, not stale JWT profile fields.
       session.user = {
         id: user._id.toString(),
         name: user.name,
@@ -296,6 +445,7 @@ export const authOptions: AuthOptions = {
 
       return session;
     },
+
     async redirect({ url, baseUrl }) {
       if (url.startsWith("/")) {
         return `${baseUrl}${url}`;
@@ -308,12 +458,37 @@ export const authOptions: AuthOptions = {
       }
     },
   },
+
+  events: {
+    /**
+     * JWT sign-out normally only removes the browser cookie. Incrementing the
+     * account version also invalidates copies of that JWT on every device.
+     */
+    async signOut({ token }) {
+      const userId = token?.sub;
+      if (!isValidSessionSubject(userId)) return;
+
+      try {
+        await connectToDatabase();
+        await User.updateOne(
+          { _id: userId },
+          { $inc: { sessionVersion: 1 } },
+        );
+      } catch (error) {
+        // Keep the sign-out request from exposing internals, but retain the
+        // operational error so a failed revocation is observable.
+        console.error("[auth] Failed to revoke JWT sessions on sign-out", error);
+      }
+    },
+  },
+
   logger: {
     error(code, metadata) {
-      // A deliberately invalidated JWT is cleared by NextAuth. Avoid logging
-      // that expected cleanup as an application error, while preserving logs
-      // for decode, database, and other unexpected session failures.
-      if (code === "JWT_SESSION_ERROR" && isSessionRevokedError(metadata)) {
+      // Session revocation is intentional. Suppress only that expected error.
+      if (
+        code === "JWT_SESSION_ERROR" &&
+        isSessionRevokedError(metadata)
+      ) {
         return;
       }
 

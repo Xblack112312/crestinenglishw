@@ -2,13 +2,8 @@
 import { NextResponse } from "next/server";
 
 import { cloudinary } from "@/lib/cloudinary";
-import { getServerSession } from "next-auth";
-
-import User from "@/models/User";
 import Course from "@/models/Course";
-
-import { authOptions } from "@/lib/auth";
-import { connectToDatabase } from "@/lib/database";
+import { AuthorizationError, requireAdmin } from "@/lib/server";
 
 // ============================================================================
 // Types and constants
@@ -133,33 +128,9 @@ export async function POST(request: Request) {
     // 1. Authentication
     // ------------------------------------------------------------------------
 
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "You must be logged in to create a course." },
-        { status: 401 },
-      );
-    }
-
-    // ------------------------------------------------------------------------
-    // 2. Database connection and admin authorization
-    // ------------------------------------------------------------------------
-
-    await connectToDatabase();
-
-    const user = await User.findOne({
-      email: session.user.email,
-    })
-      .select("_id role")
-      .lean();
-
-    if (!user || user.role !== "admin") {
-      return NextResponse.json(
-        { error: "You are not authorized to create courses." },
-        { status: 403 },
-      );
-    }
+    // requireAdmin resolves the database account from the signed JWT subject;
+    // no client-visible email is used for authorization or audit fields.
+    const user = await requireAdmin();
 
     // ------------------------------------------------------------------------
     // 3. Parse request body
@@ -543,6 +514,13 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status },
+      );
+    }
+
     // ------------------------------------------------------------------------
     // 13. Handle duplicate slug
     // ------------------------------------------------------------------------

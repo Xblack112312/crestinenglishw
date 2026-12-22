@@ -24,8 +24,14 @@ const STATUS_STYLES: Record<EnrollmentStatus, string> = {
     "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400",
   Completed:
     "border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  Pending:
+  "Past due":
     "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400",
+  Suspended:
+    "border-red-200 bg-red-50 text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400",
+  Expired:
+    "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+  Cancelled:
+    "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
 };
 
 // Fixed locale + UTC so server and client always render the same string.
@@ -83,7 +89,16 @@ export function RecentEnrollments({ data }: { data: Enrollment[] }) {
           </TableHeader>
 
           <TableBody>
-            {data.map((row) => (
+            {data.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={5}
+                  className="py-12 text-center text-sm text-muted-foreground"
+                >
+                  No enrollments yet.
+                </TableCell>
+              </TableRow>
+            ) : data.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="max-w-[200px] py-3 pl-4 sm:max-w-[280px] sm:pl-6">
                   <div className="flex min-w-0 items-center gap-3">

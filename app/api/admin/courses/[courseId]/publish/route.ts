@@ -11,6 +11,35 @@ type Context = {
   params: Promise<{ courseId: string }>;
 };
 
+type PublishSection = { heading?: string; body?: string };
+type PublishOption = { _id?: Types.ObjectId; text?: string };
+type PublishQuestion = {
+  prompt?: string;
+  options?: PublishOption[];
+  correctOptionId?: Types.ObjectId | null;
+};
+type PublishLessonContent = {
+  video?: {
+    status?: string;
+    muxAssetId?: string | null;
+    muxPlaybackId?: string | null;
+    playbackPolicy?: string;
+  };
+  intro?: string;
+  sections?: PublishSection[];
+  questions?: PublishQuestion[];
+};
+type PublishLesson = {
+  title?: string;
+  type?: string;
+  content?: PublishLessonContent | null;
+};
+type PublishModule = {
+  title?: string;
+  lessons?: PublishLesson[];
+  toObject?: (options?: { depopulate?: boolean }) => unknown;
+};
+
 class PublishError extends Error {
   constructor(
     message: string,
@@ -21,27 +50,27 @@ class PublishError extends Error {
   }
 }
 
-function validateModules(modules: any[]) {
+function validateModules(modules: PublishModule[]) {
   if (!modules.length) {
     throw new PublishError("Add at least one module before publishing.");
   }
 
-  const lessons = modules.flatMap((module) => module.lessons ?? []);
+  const lessons = modules.flatMap((courseModule) => courseModule.lessons ?? []);
 
   if (!lessons.length) {
     throw new PublishError("Add at least one lesson before publishing.");
   }
 
-  for (const module of modules) {
-    if (!module.title?.trim()) {
+  for (const courseModule of modules) {
+    if (!courseModule.title?.trim()) {
       throw new PublishError("Every module must have a title.");
     }
 
-    if (!Array.isArray(module.lessons)) {
-      throw new PublishError(`The lessons in "${module.title}" are invalid.`);
+    if (!Array.isArray(courseModule.lessons)) {
+      throw new PublishError(`The lessons in "${courseModule.title}" are invalid.`);
     }
 
-    for (const lesson of module.lessons) {
+    for (const lesson of courseModule.lessons) {
       if (!lesson.title?.trim()) {
         throw new PublishError("Every lesson must have a title.");
       }
@@ -79,7 +108,7 @@ function validateModules(modules: any[]) {
           : [];
 
         const hasValidSection = sections.some(
-          (section: any) =>
+          (section) =>
             typeof section.heading === "string" &&
             section.heading.trim().length > 0 &&
             typeof section.body === "string" &&
@@ -94,7 +123,7 @@ function validateModules(modules: any[]) {
 
         if (
           sections.some(
-            (section: any) => !section.heading?.trim() || !section.body?.trim(),
+            (section) => !section.heading?.trim() || !section.body?.trim(),
           )
         ) {
           throw new PublishError(
@@ -130,18 +159,20 @@ function validateModules(modules: any[]) {
             );
           }
 
-          if (question.options.some((option: any) => !option.text?.trim())) {
+          if (question.options.some((option) => !option.text?.trim())) {
             throw new PublishError(
               `Every option in "${lesson.title}" must contain text.`,
             );
           }
 
-          const hasCorrectAnswer =
-            question.correctOptionId &&
+          const correctOptionId = question.correctOptionId?.toString();
+          const hasCorrectAnswer = Boolean(
+            correctOptionId &&
             question.options.some(
-              (option: any) =>
-                option._id?.toString() === question.correctOptionId.toString(),
-            );
+              (option) =>
+                option._id?.toString() === correctOptionId,
+            ),
+          );
 
           if (!hasCorrectAnswer) {
             throw new PublishError(
@@ -213,7 +244,7 @@ export async function POST(_request: Request, context: Context) {
       }
 
       // The correct field is modules, not module.
-      const modules = content.modules ?? [];
+      const modules = (content.modules ?? []) as unknown as PublishModule[];
 
       validateModules(modules);
 
@@ -227,8 +258,10 @@ export async function POST(_request: Request, context: Context) {
       }).session(activeSession);
 
       if (!existingRelease) {
-        const snapshot = modules.map((module: any) =>
-          module.toObject ? module.toObject({ depopulate: true }) : module,
+        const snapshot = modules.map((courseModule) =>
+          courseModule.toObject
+            ? courseModule.toObject({ depopulate: true })
+            : courseModule,
         );
 
         const release = new CourseRelease({

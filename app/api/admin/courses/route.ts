@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import { AuthorizationError, requireAdmin } from "@/lib/server";
 import { connectToDatabase } from "@/lib/database";
@@ -14,6 +14,8 @@ function serializeAdmin(
 }
 
 export async function GET() {
+  await connection();
+
   try {
     await requireAdmin();
 

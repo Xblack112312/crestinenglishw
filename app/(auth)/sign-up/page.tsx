@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
@@ -26,7 +26,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EDUCATION_SYSTEMS, GRADES, signUpSchema } from "@/lib/validation/auth";
-import { toast, Toaster } from "sonner";
 
 type SignUpValues = z.infer<typeof signUpSchema>;
 

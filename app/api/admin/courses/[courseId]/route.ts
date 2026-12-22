@@ -37,7 +37,10 @@ const updateSchema = z
     description: z.string().max(20_000),
 
     // Pricing
-    price: priceSchema,
+    // Pricing is not part of the current edit form. Keep it optional so
+    // metadata-only updates do not have to resend an immutable pricing
+    // snapshot, while still validating it whenever an API caller supplies it.
+    price: priceSchema.optional(),
 
     // Paymob-supported recurring frequencies
     billingIntervalDays: z
@@ -49,7 +52,8 @@ const updateSchema = z
             value as (typeof SUPPORTED_BILLING_INTERVALS)[number],
           ),
         "Unsupported billing interval.",
-      ),
+      )
+      .optional(),
 
     targetGrades: z.array(z.number().int().min(7).max(12)).min(1).max(6),
 
@@ -112,7 +116,13 @@ export async function POST(request: Request, context: Context) {
         );
       return NextResponse.json({ success: true, status: course.status });
     }
-    const { action: _action, ...updates } = parsed.data;
+    const { action, ...updates } = parsed.data;
+    if (action !== "update") {
+      return NextResponse.json(
+        { error: "Invalid course action." },
+        { status: 400 },
+      );
+    }
 
     const course = await Course.findByIdAndUpdate(
       courseId,

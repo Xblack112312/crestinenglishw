@@ -1,9 +1,10 @@
 
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 
 import { connectToDatabase } from "@/lib/database";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, isSessionRevokedError } from "@/lib/auth";
 import Course from "@/models/Course";
 
 const noStoreHeaders = {
@@ -37,24 +38,40 @@ function isSessionDecryptionError(error: unknown): boolean {
   );
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  await connection();
+
   try {
     // Authentication is optional because the catalogue is public.
     let session: NullableCourseSession = null;
+    let invalidSessionCookie = false;
 
     try {
       const resolvedSession: unknown =
-        await getServerSession(authOptions);
+        await getServerSession({
+          ...authOptions,
+          logger: {
+            ...authOptions.logger,
+            error(code, metadata) {
+              if (
+                code === "JWT_SESSION_ERROR" &&
+                (isSessionDecryptionError(metadata) ||
+                  isSessionRevokedError(metadata))
+              ) {
+                invalidSessionCookie = true;
+                return;
+              }
+
+              authOptions.logger?.error?.(code, metadata);
+            },
+          },
+        });
 
       session = resolvedSession as NullableCourseSession;
     } catch (error) {
-      if (!isSessionDecryptionError(error)) {
+      if (!isSessionDecryptionError(error) && !isSessionRevokedError(error)) {
         throw error;
       }
-
-      console.warn(
-        "Invalid NextAuth session cookie. Serving public catalogue as guest.",
-      );
 
       session = null;
     }
@@ -159,7 +176,7 @@ export async function GET() {
       emptyReasons = [];
     }
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         success: true,
         total: courses.length,
@@ -182,6 +199,27 @@ export async function GET() {
         headers: noStoreHeaders,
       },
     );
+
+    if (invalidSessionCookie) {
+      const sessionCookieNames = request.cookies
+        .getAll()
+        .map((cookie) => cookie.name)
+        .filter((name) =>
+          /^(?:__Secure-)?next-auth\.session-token(?:\.\d+)?$/.test(name),
+        );
+
+      for (const name of sessionCookieNames) {
+        response.cookies.set(name, "", {
+          expires: new Date(0),
+          httpOnly: true,
+          path: "/",
+          sameSite: "lax",
+          secure: name.startsWith("__Secure-"),
+        });
+      }
+    }
+
+    return response;
   } catch (error) {
     console.error("Published course listing failed:", error);
 

@@ -31,8 +31,8 @@ export async function getAdminVideoPreviewToken({
   }
 
   // Your Content model uses embedded modules and lessons.
-  const module = document.modules.id(moduleId);
-  const lesson = module?.lessons.id(lessonId);
+  const courseModule = document.modules.id(moduleId);
+  const lesson = courseModule?.lessons.id(lessonId);
 
   if (!lesson || lesson.type !== "video") {
     throw new Error("Video lesson not found.");

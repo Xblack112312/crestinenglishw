@@ -45,7 +45,6 @@ import {
   AlertCircle,
   Archive,
   ArchiveRestore,
-  BarChart3,
   BookOpen,
   Check,
   CheckCircle2,
@@ -68,7 +67,6 @@ import {
   Search,
   SearchX,
   SlidersHorizontal,
-  StickyNote,
   Trash2,
   Video,
   X,
@@ -76,6 +74,11 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import {
+  CourseAnalyticsDashboard,
+  CourseAnalyticsOverview,
+  type CourseAnalytics,
+} from "@/components/course-analytics";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -518,75 +521,6 @@ function CourseRowSkeleton() {
   );
 }
 
-/** Header skeleton for the details panel. */
-function HeaderSkeleton({ withActions }: { withActions: boolean }) {
-  return (
-    <div className="space-y-4">
-      <div className="flex gap-3">
-        <Skeleton className="size-14 shrink-0 rounded-md sm:size-16" />
-        <div className="min-w-0 flex-1 space-y-2">
-          <Skeleton className="h-5 w-3/4" />
-          <div className="flex gap-2">
-            <Skeleton className="h-5 w-20 rounded-md" />
-            <Skeleton className="h-5 w-32" />
-          </div>
-          <Skeleton className="h-4 w-full" />
-        </div>
-      </div>
-      {withActions && (
-        <div className="flex gap-2">
-          <Skeleton className="h-8 w-28" />
-          <Skeleton className="h-8 w-28" />
-          <Skeleton className="h-8 w-28" />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Body skeleton: glance strip + tabs + overview/audience/outcomes shapes. */
-function BodySkeleton() {
-  return (
-    <div
-      className="space-y-6"
-      aria-busy="true"
-      aria-label="Loading course details"
-    >
-      <Skeleton className="h-16 w-full rounded-lg" />
-      <Skeleton className="h-9 w-full rounded-lg" />
-      <div className="space-y-3">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-4/5" />
-      </div>
-      <div className="space-y-3">
-        <Skeleton className="h-4 w-28" />
-        <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-6 w-20 rounded-md" />
-          <Skeleton className="h-6 w-20 rounded-md" />
-          <Skeleton className="h-6 w-20 rounded-md" />
-          <Skeleton className="h-6 w-24 rounded-md" />
-        </div>
-      </div>
-      <div className="space-y-3">
-        <Skeleton className="h-4 w-36" />
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Skeleton className="size-4 rounded-full" />
-            <Skeleton className="h-3 w-full" />
-          </div>
-        ))}
-      </div>
-      <div className="space-y-3">
-        <Skeleton className="h-4 w-40" />
-        {[0, 1].map((i) => (
-          <Skeleton key={i} className="h-12 w-full rounded-lg" />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ▌6. LISTING =============================================================== */
 
@@ -827,7 +761,19 @@ function ActionBar({
 }
 
 /* ---- Overview tab ----------------------------------------------------------- */
-function OverviewTab({ course }: { course: Course }) {
+function OverviewTab({
+  course,
+  analytics,
+  analyticsLoading,
+  analyticsError,
+  onRetryAnalytics,
+}: {
+  course: Course;
+  analytics: CourseAnalytics | null;
+  analyticsLoading: boolean;
+  analyticsError: string | null;
+  onRetryAnalytics: () => void;
+}) {
   const combos =
     course.targetGrades.length * course.targetEducationSystems.length;
 
@@ -857,6 +803,17 @@ function OverviewTab({ course }: { course: Course }) {
           </div>
         </dl>
       </Section>
+
+      <hr />
+
+      {/* Analytics snapshot intentionally lives in Overview too. Admins get the
+          most important business signals without needing to switch tabs. */}
+      <CourseAnalyticsOverview
+        analytics={analytics}
+        loading={analyticsLoading}
+        error={analyticsError}
+        onRetry={onRetryAnalytics}
+      />
 
       <hr />
 
@@ -1039,7 +996,7 @@ function ContentTab({ courseId }: { courseId: string }) {
       }
     }
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     void loadContent();
     return () => controller.abort();
   }, [courseId]);
@@ -1200,30 +1157,24 @@ function ContentTab({ courseId }: { courseId: string }) {
 
 /* ---- Analytics tab ---------------------------------------------------------- */
 
-function AnalyticsTab() {
+function AnalyticsTab({
+  analytics,
+  loading,
+  error,
+  onRetry,
+}: {
+  analytics: CourseAnalytics | null;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}) {
   return (
-    <EmptyState
-      icon={BarChart3}
-      title="No student activity yet"
-      description="Enrollment and progress figures will appear here once a student analytics API is connected. Course details and lesson content on this page already come from the live course APIs."
+    <CourseAnalyticsDashboard
+      analytics={analytics}
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
     />
-  );
-}
-
-/* ---- Notes tab -------------------------------------------------------------- */
-function NotesTab() {
-  return (
-    <Section
-      title="Administrative notes"
-      description="Internal only. Notes are never shown to students."
-    >
-      <EmptyState
-        compact
-        icon={StickyNote}
-        title="No internal notes yet"
-        description="There is no notes API yet, so this course has no stored administrative notes to show."
-      />
-    </Section>
   );
 }
 
@@ -1434,6 +1385,10 @@ interface DetailsPanelProps {
   onSave: (patch: CoursePatch) => Promise<void>;
   onDelete: () => void;
   onStatusChange: () => void;
+  analytics: CourseAnalytics | null;
+  analyticsLoading: boolean;
+  analyticsError: string | null;
+  onRetryAnalytics: () => void;
 }
 
 function DetailsPanel({
@@ -1447,6 +1402,10 @@ function DetailsPanel({
   onSave,
   onDelete,
   onStatusChange,
+  analytics,
+  analyticsLoading,
+  analyticsError,
+  onRetryAnalytics,
 }: DetailsPanelProps) {
   const TitleComp = variant === "sheet" ? SheetTitle : DrawerTitle;
   const DescComp = variant === "sheet" ? SheetDescription : DrawerDescription;
@@ -1537,7 +1496,7 @@ function DetailsPanel({
             </dl>
 
             <Tabs defaultValue="overview" className="gap-5">
-              <TabsList className="grid w-full grid-cols-4">
+              <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger
                   value="overview"
                   className="px-1 text-xs sm:text-sm"
@@ -1556,21 +1515,26 @@ function DetailsPanel({
                 >
                   Analytics
                 </TabsTrigger>
-                <TabsTrigger value="notes" className="px-1 text-xs sm:text-sm">
-                  Notes
-                </TabsTrigger>
               </TabsList>
               <TabsContent value="overview">
-                <OverviewTab course={course} />
+                <OverviewTab
+                  course={course}
+                  analytics={analytics}
+                  analyticsLoading={analyticsLoading}
+                  analyticsError={analyticsError}
+                  onRetryAnalytics={onRetryAnalytics}
+                />
               </TabsContent>
               <TabsContent value="content">
                 <ContentTab courseId={course.id} />
               </TabsContent>
               <TabsContent value="analytics">
-                <AnalyticsTab />
-              </TabsContent>
-              <TabsContent value="notes">
-                <NotesTab />
+                <AnalyticsTab
+                  analytics={analytics}
+                  loading={analyticsLoading}
+                  error={analyticsError}
+                  onRetry={onRetryAnalytics}
+                />
               </TabsContent>
             </Tabs>
           </div>
@@ -1618,6 +1582,10 @@ export default function AllCoursesPage() {
 
   const [editing, setEditing] = useState(false);
   const [snap, setSnap] = useState<number | string | null>(SNAP_POINTS[0]);
+  const [analytics, setAnalytics] = useState<CourseAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const [analyticsReloadKey, setAnalyticsReloadKey] = useState(0);
 
   /* ---- Confirmation dialogs ---- */
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
@@ -1674,6 +1642,50 @@ export default function AllCoursesPage() {
 
     return () => controller.abort();
   }, [reloadKey]);
+
+  /* One course-scoped request returns every analytics metric and chart series.
+     It is loaded as soon as the details panel opens so Overview and Analytics
+     always share the same snapshot. */
+  useEffect(() => {
+    if (!selectedId) return;
+
+    const controller = new AbortController();
+
+    async function fetchAnalytics() {
+      setAnalytics(null);
+      setAnalyticsLoading(true);
+      setAnalyticsError(null);
+
+      try {
+        const response = await fetch(
+          `/api/admin/courses/${selectedId}/analytics`,
+          { cache: "no-store", signal: controller.signal },
+        );
+        const result = (await response.json()) as CourseAnalytics & {
+          error?: string;
+        };
+
+        if (!response.ok) {
+          throw new Error(result.error || "Failed to load course analytics.");
+        }
+
+        setAnalytics(result);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setAnalytics(null);
+        setAnalyticsError(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong while loading course analytics.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setAnalyticsLoading(false);
+      }
+    }
+
+    void fetchAnalytics();
+    return () => controller.abort();
+  }, [selectedId, analyticsReloadKey]);
 
   /* ---- Derived: the selected course always comes from the live list ---- */
   const selectedCourse = useMemo(
@@ -1879,6 +1891,10 @@ export default function AllCoursesPage() {
   /** Props shared by the Sheet and Drawer versions of the panel. */
   const panelHandlers = {
     editing,
+    analytics,
+    analyticsLoading,
+    analyticsError,
+    onRetryAnalytics: () => setAnalyticsReloadKey((current) => current + 1),
     onEdit: () => setEditing(true),
     onCancelEdit: () => setEditing(false),
     onSave: saveEdit,

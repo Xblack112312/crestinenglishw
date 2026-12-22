@@ -1,7 +1,11 @@
+import { Types } from "mongoose";
 import { getServerSession } from "next-auth";
 import { hasPermission, type Permission } from "@/lib/authorization";
 import { authOptions } from "@/lib/auth";
 import { connectToDatabase } from "@/lib/database";
+import Course from "@/models/Course";
+import CourseRelease from "@/models/CourseRelease";
+import Enrollment from "@/models/Enrollment";
 import User, { type IUser, type UserRole } from "@/models/User";
 
 export class AuthorizationError extends Error {
@@ -13,12 +17,23 @@ export class AuthorizationError extends Error {
   }
 }
 
+export class CourseAccessError extends Error {
+  constructor(
+    public status: 403 | 404,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export async function getCurrentUser() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
   await connectToDatabase();
   return User.findById(session.user.id)
-    .select("name email avatar role grade educationSystem provider onboardingComplete")
+    .select(
+      "name email avatar role grade educationSystem provider onboardingComplete createdAt",
+    )
     .lean();
 }
 
@@ -53,6 +68,75 @@ export async function requireCompletedProfile() {
   if (!user.onboardingComplete)
     throw new AuthorizationError(403, "Profile completion required");
   return user;
+}
+
+/**
+ * Shared MongoDB filter for an enrollment that currently grants
+ * course access.
+ *
+ * Keep this predicate consistent across:
+ * - Course content retrieval
+ * - Mux playback authorization
+ * - My Courses listing
+ *
+ * This function only builds a query. It never changes enrollment state.
+ */
+
+export function courseAccessEnrollmentFilter(
+  userId?: Types.ObjectId,
+  now: Date = new Date(),
+) {
+  return {
+    ...(userId ? { userId } : {}),
+    status: "active" as const,
+    accessRevokedAt: null,
+    currentPeriodEnd: {
+      $gt: now,
+    },
+  };
+}
+
+/**
+ * Authorizes a student against their own currently paid course enrollment.
+ * This is intentionally separate from admin authorization: administrator
+ * previews use their own explicitly admin-protected path.
+ */
+export async function requireCourseAccess(courseId: string) {
+  if (!Types.ObjectId.isValid(courseId)) {
+    throw new CourseAccessError(404, "Course not found.");
+  }
+
+  const user = await requireRole("student");
+  const now = new Date();
+
+  const enrollment = await Enrollment.findOne({
+    ...courseAccessEnrollmentFilter(user._id, now),
+    courseId,
+  });
+
+  const periodEnd = enrollment?.currentPeriodEnd;
+  if (
+    !enrollment ||
+    !(periodEnd instanceof Date) ||
+    Number.isNaN(periodEnd.getTime()) ||
+    periodEnd <= now
+  ) {
+    throw new CourseAccessError(403, "Course access is not available.");
+  }
+
+  const [course, release] = await Promise.all([
+    Course.exists({ _id: courseId, status: "published" }),
+    CourseRelease.findOne({ courseId }).sort({
+      publishedAt: -1,
+      revision: -1,
+    }),
+  ]);
+
+  if (!course || !release) {
+    throw new CourseAccessError(404, "Course not found.");
+  }
+
+  return { user, enrollment, release };
 }
 
 export function safeUser(

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 
 interface PasswordFieldProps {
@@ -24,15 +23,13 @@ export function PasswordField({
   hint,
   autoComplete,
 }: PasswordFieldProps) {
-  const [visible, setVisible] = useState(false);
-
   return (
     <Field data-invalid={Boolean(error)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="relative">
         <input
           id={id}
-          type={visible ? "text" : "password"}
+          type="password"
           autoComplete={autoComplete}
           value={value}
           onChange={(event) => onChange(event.target.value)}

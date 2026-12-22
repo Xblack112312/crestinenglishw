@@ -58,7 +58,6 @@ import {
   Drawer,
   DrawerClose,
   DrawerContent,
-  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -1985,7 +1984,7 @@ const AddCoursePage = () => {
               Create Another Course
             </Button>
             <Button asChild>
-              <Link href="/courses/content">
+              <Link href="/dashboard/courses/content">
                 Manage Course Content
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -2015,7 +2014,7 @@ const AddCoursePage = () => {
             </div>
             <DrawerFooter className="px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <Button asChild className="h-12 w-full text-base">
-                <Link href="/courses/content">
+                <Link href="/dashboard/courses/content">
                   Manage Course Content
                   <ArrowRight aria-hidden="true" />
                 </Link>

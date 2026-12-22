@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
 
 import Sidebar, { type SidebarUser } from "@/components/Sidebar";
@@ -16,7 +16,9 @@ import {
 interface DashboardShellProps {
   children: ReactNode;
   user: SidebarUser;
-}
+};
+
+export const instant = false;
 
 export function DashboardShell({ children, user }: DashboardShellProps) {
   const [open, setOpen] = useState(false);
@@ -33,11 +35,20 @@ export function DashboardShell({ children, user }: DashboardShellProps) {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <div className="min-h-dvh bg-neutral-50! lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      {/*
+        The nav column width below (288px) must match Sidebar.tsx's own
+        SIDEBAR_WIDTH constant. They drifted out of sync (this was 16rem /
+        256px while Sidebar.tsx renders at 288px) — because the <aside> is
+        lg:sticky (a positioned element), its 32px overflow painted on top
+        of the start of the main column instead of being clipped, covering
+        the first couple of characters of whatever sits there. If you ever
+        change SIDEBAR_WIDTH in Sidebar.tsx, update this value to match.
+      */}
+      <div className="min-h-dvh bg-neutral-50! lg:grid lg:grid-cols-[288px_minmax(0,1fr)]">
 
         {/* Desktop Sidebar */}
-        <aside className="hidden min-w-0 lg:sticky lg:top-0 lg:block lg:h-dvh">
-          {isDesktop ? <Sidebar user={user} /> : null}
+        <aside className="hidden min-w-0 overflow-hidden lg:sticky lg:top-0 lg:block lg:h-dvh">
+          {isDesktop ? <Suspense fallback={<div className="h-full w-full bg-white" aria-hidden="true" />}><Sidebar user={user} /></Suspense> : null}
         </aside>
 
         {/* Main Application */}
@@ -84,7 +95,7 @@ export function DashboardShell({ children, user }: DashboardShellProps) {
             Dashboard navigation
           </SheetTitle>
 
-          <Sidebar user={user} />
+          <Suspense fallback={<div className="h-full w-full bg-white" aria-hidden="true" />}><Sidebar user={user} /></Suspense>
         </SheetContent>
 
       </div>

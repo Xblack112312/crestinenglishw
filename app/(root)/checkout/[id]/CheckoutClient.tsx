@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -314,9 +315,13 @@ export default function CheckoutClient({ course }: CheckoutClientProps) {
 
               <div className="mt-5 overflow-hidden rounded-xl border border-neutral-200">
                 {course.thumbnail ? (
-                  <img
+                  <Image
                     src={course.thumbnail}
                     alt={course.title}
+                    width={640}
+                    height={360}
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    unoptimized
                     className="aspect-video w-full object-cover"
                   />
                 ) : (

@@ -8,8 +8,8 @@ type LessonType = "reading" | "quiz" | "video";
 type Timestamped = { updatedAt: Date };
 type QuizOption = { _id: Types.ObjectId; text: string };
 type QuizQuestion = { _id: Types.ObjectId; prompt: string; options: QuizOption[]; correctOptionId: Types.ObjectId | null; explanation: string };
-type VideoRecord = Record<string, any> & { muxUploadId?: string | null; status?: string; processingError?: string | null };
-type Lesson = Timestamped & { _id: Types.ObjectId; title: string; type: LessonType; order: number; estimatedMinutes: number | null; content: Record<string, any> };
+type VideoRecord = Record<string, unknown> & { muxUploadId?: string | null; status?: string; processingError?: string | null };
+type Lesson = Timestamped & { _id: Types.ObjectId; title: string; type: LessonType; order: number; estimatedMinutes: number | null; content: Record<string, unknown> };
 type Module = Timestamped & { _id: Types.ObjectId; title: string; description: string; order: number; lessons: Lesson[] };
 type ContentDocument = { courseId: Types.ObjectId; revision: number; modules: Module[]; createdBy: Types.ObjectId; updatedBy: Types.ObjectId | null; markModified(path: string): void; save(): Promise<unknown> };
 

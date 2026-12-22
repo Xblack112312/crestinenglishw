@@ -107,6 +107,10 @@ const userSchema = new Schema<IUser>(
   },
 );
 
+// Supports the gradebook's student-only grade/system filters without loading
+// full user documents into the request process.
+userSchema.index({ role: 1, grade: 1, educationSystem: 1 });
+
 // Prevent model recompilation during Next.js hot reloading
 const User =
   (mongoose.models.User as Model<IUser>) ||

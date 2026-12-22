@@ -21,6 +21,26 @@ export const rateLimiters = {
     analytics: true,
     prefix: "crest:register",
   }),
+  passwordChangeRequest: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(5, "1 h"),
+    analytics: true,
+    prefix: "crest:password-change-request",
+  }),
+
+  passwordChangeVerify: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "15 m"),
+    analytics: true,
+    prefix: "crest:password-change-verify",
+  }),
+
+  passwordChangeResend: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(5, "1 h"),
+    analytics: true,
+    prefix: "crest:password-change-resend",
+  }),
 
   forgotPassword: new Ratelimit({
     redis,
@@ -35,6 +55,62 @@ export const rateLimiters = {
     analytics: true,
     prefix: "crest:reset-password",
   }),
+
+  checkoutCreate: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "15 m"),
+    analytics: true,
+    prefix: "crest:checkout-create",
+  }),
+
+  payoutMethodCreate: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-method-create",
+  }),
+
+  payoutBalanceRead: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-balance-read",
+  }),
+
+  payoutMethodsRead: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-methods-read",
+  }),
+
+  payoutRequestsRead: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-requests-read",
+  }),
+
+  payoutRequestReconcile: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-request-reconcile",
+  }),
+
+  payoutWebhook: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(120, "1 m"),
+    analytics: true,
+    prefix: "crest:payout-webhook",
+  }),
+
+  payoutRequestCreate: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(5, "15 m"),
+    analytics: true,
+    prefix: "crest:payout-request-create",
+  }),
 };
 
 // Get the visitor's IP address.
@@ -47,20 +123,16 @@ export function getClientIp(request: Request): string {
   }
 
   // Local development: localhost usually has no public client IP.
-  return (
-    request.headers.get("x-real-ip")?.trim() ||
-    "127.0.0.1"
-  );
+  return request.headers.get("x-real-ip")?.trim() || "127.0.0.1";
 }
 
 // Reusable rate-limit checker.
 export async function enforceRateLimit(
   request: Request,
   limiter: (typeof rateLimiters)[keyof typeof rateLimiters],
+  identifier: string = getClientIp(request),
 ) {
   try {
-    const identifier = getClientIp(request);
-
     const { success, limit, remaining, reset } =
       await limiter.limit(identifier);
 
@@ -68,14 +140,12 @@ export async function enforceRateLimit(
       return null;
     }
 
-    const retryAfter = Math.max(
-      1,
-      Math.ceil((reset - Date.now()) / 1000),
-    );
+    const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
 
     return NextResponse.json(
       {
         success: false,
+        error: "Too many requests. Please try again later.",
         message: "Too many requests. Please try again later.",
       },
       {
@@ -95,7 +165,8 @@ export async function enforceRateLimit(
     return NextResponse.json(
       {
         success: false,
-        message: "Authentication services are temporarily unavailable.",
+        error: "Rate-limiting services are temporarily unavailable.",
+        message: "Rate-limiting services are temporarily unavailable.",
       },
       { status: 503 },
     );

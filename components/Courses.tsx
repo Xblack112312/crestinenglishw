@@ -1,16 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  AlertCircle,
-  BookOpen,
-  CalendarDays,
-  GraduationCap,
-  RefreshCw,
-  School,
-  BookMarked,
-  CornerUpRight,
-} from "lucide-react";
+import { AlertCircle, BookOpen, RefreshCw, CornerUpRight } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
 import { useSession } from "next-auth/react";
@@ -49,24 +40,6 @@ const normalizeCourse = (course: Course): Course => ({
   publishedAt: course.publishedAt ?? null,
   updatedAt: course.updatedAt ?? null,
 });
-
-function formatDate(date: string | null) {
-  if (!date) return null;
-
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) return null;
-
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(parsedDate);
-}
-
-function getEducationLabel(system: EducationSystem) {
-  return system === "azhar" ? "Al-Azhar" : "General Education";
-}
 
 // Loading skeleton
 function CourseSkeleton() {
@@ -112,9 +85,12 @@ function CourseImage({
           </div>
         </div>
       ) : (
-        <img
+        <Image
           src={thumbnail}
           alt={title}
+          fill
+          sizes="(max-width: 768px) 100vw, 50vw"
+          unoptimized
           loading="lazy"
           onError={() => setImageError(true)}
           className="h-full w-full object-cover"
@@ -173,20 +149,23 @@ const Courses = () => {
   }, []);
 
   useEffect(() => {
-    void fetchCourses();
+    React.startTransition(() => {
+      void fetchCourses();
+    });
   }, [fetchCourses]);
 
   const handleRedirectUserToDetails = (courseId: string) => {
     if (status === "unauthenticated") {
-        router.replace("/sign-in");
-        return;
-    };
+      router.replace("/sign-in");
+      return;
+    }
 
     router.push(`/courses/${courseId}`);
-  }
+  };
 
   return (
     <section
+      id="courses"
       className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8"
       aria-busy={isLoading}
     >
@@ -290,12 +269,13 @@ const Courses = () => {
 
       {/* Course Grid */}
       {!isLoading && !error && courses.length > 0 && (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          {" "}
           {courses.map((course) => {
             return (
               <article
                 key={course.id}
-                className="group overflow-hidden rounded-md border bg-white transition-all duration-150"
+                className="group flex h-full flex-col overflow-hidden rounded-md border bg-white transition-all duration-150"
               >
                 {/* Thumbnail */}
                 <CourseImage
@@ -304,21 +284,25 @@ const Courses = () => {
                 />
 
                 {/* Content */}
-                <div className="flex h-max flex-col p-5">
-                  {/* Title */}
+                <div className="flex flex-1 flex-col p-5">
                   <h2 className="line-clamp-2 text-xl font-bold text-zinc-900">
                     {course.title}
                   </h2>
 
-                  {/* Description */}
                   <p className="mt-2 line-clamp-3 min-h-[60px] text-sm leading-6 text-zinc-600">
                     {course.shortDescription ||
                       "Explore this course and start learning new skills."}
                   </p>
                 </div>
 
-                <button onClick={() => handleRedirectUserToDetails(course?.id)} className="bg-black uppercase text-white flex items-center justify-center text-center gap-2 transition-all ease-linear hover:bg-black/80 font-semibold cursor-pointer py-3 px-3 w-full rounded">
-                  <CornerUpRight size={18} /> explore course
+                {/* Bottom Button */}
+                <button
+                  type="button"
+                  onClick={() => handleRedirectUserToDetails(course.id)}
+                  className="mt-auto flex w-full shrink-0 items-center justify-center gap-2 bg-black px-3 py-3 text-center font-semibold uppercase text-white transition-colors hover:bg-black/80"
+                >
+                  <CornerUpRight size={18} />
+                  Explore Course
                 </button>
               </article>
             );
